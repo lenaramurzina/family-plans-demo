@@ -61,21 +61,23 @@
       background: #fffdf7; color: inherit; font: inherit;
     }
     textarea { resize: vertical; }
-    .photo-controls { display: none; }
     #idea-status:empty { margin: 0; }
     @media (max-width: 680px) {
-      .hero, .illustrated-row { grid-template-columns: minmax(0, 1fr); }
-      .hero { display: contents; }
-      main { display: grid; gap: 24px; padding-block: 28px; }
-      .intro { grid-row: 1; }
-      .schedule-row { grid-row: 2; }
-      .illustrated-row { margin-bottom: 0; }
-      .illustrated-row > section { grid-area: 1 / 1; }
-      .illustrated-row .companion { grid-area: 2 / 1; width: min(100%, 170px); }
-      .illustrated-row .companion-second { display: none; }
-      main.show-second-photos .companion-first { display: none; }
-      main.show-second-photos .companion-second { display: block; }
-      .photo-controls { display: flex; justify-content: center; gap: 10px; }
+      .wrap { width: calc(100% - 24px); }
+      .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-block: 24px; }
+      h1 { font-size: clamp(1.6rem, 7.6vw, 2.8rem); line-height: 1.04; }
+      h2 { font-size: clamp(1.2rem, 4vw, 1.55rem); }
+      .intro p { margin-block: 12px; }
+      .illustrated-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 3.2fr) minmax(0, 1fr);
+        gap: clamp(5px, 1.5vw, 10px);
+        margin-bottom: 24px;
+      }
+      .upcoming, .ideas { padding: clamp(8px, 2.5vw, 16px); }
+      .hero img, .companion { border-radius: 9px; }
+      main .actions { gap: 8px; }
+      main .button { max-width: 100%; padding-inline: 8px; text-align: center; }
+      select, textarea { min-width: 0; padding-inline: 8px; }
     }
   </style>
 </head>
@@ -133,10 +135,6 @@
       <img class="companion companion-first" src="family-photos/dance-one-illustration.png" alt="Танцуем всей семьёй" width="1024" height="1536">
       <img class="companion companion-second" src="family-photos/dance-two-illustration.png" alt="Кружимся в танце" width="1024" height="1536">
     </div>
-    <div class="photo-controls">
-      <button type="button" class="button secondary" id="photos-toggle">Пауза</button>
-      <button type="button" class="button secondary" id="photos-next">Сменить фото</button>
-    </div>
   </main>
   <footer><div class="wrap">Семейные планы</div></footer>
   <script>
@@ -147,27 +145,6 @@
     const recipient = form.dataset.recipient;
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const preview = document.querySelector('iframe');
-    const main = document.querySelector('main');
-    const compactLayout = matchMedia('(max-width: 680px)');
-    const galleryToggle = document.querySelector('#photos-toggle');
-    let playPhotos = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let rotation;
-
-    function showNextPhotos() {
-      main.classList.toggle('show-second-photos');
-    }
-
-    function updateRotation() {
-      clearInterval(rotation);
-      if (playPhotos && compactLayout.matches) rotation = setInterval(showNextPhotos, 6500);
-      galleryToggle.textContent = playPhotos ? 'Пауза' : 'Продолжить смену';
-    }
-
-    document.querySelector('#photos-next').onclick = () => { showNextPhotos(); updateRotation(); };
-    galleryToggle.onclick = () => { playPhotos = !playPhotos; updateRotation(); };
-    compactLayout.addEventListener('change', updateRotation);
-    updateRotation();
-
     window.addEventListener('message', event => {
       if (event.source !== preview.contentWindow || event.data?.type !== 'upcoming-height') return;
       if (Number.isFinite(event.data.height) && event.data.height > 0) {

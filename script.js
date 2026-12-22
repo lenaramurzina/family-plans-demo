@@ -1,8 +1,13 @@
 const month = document.querySelector('#month');
 const monthTitle = document.querySelector('#month-title');
+const selectedDayTitle = document.querySelector('#selected-day-title');
+const selectedDayCards = document.querySelector('#selected-day-cards');
+const compactCalendar = matchMedia('(width < 900px)');
+const availableAdvent = typeof adventSchedule === 'undefined' ? [] : adventSchedule;
 const monthFormat = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' });
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' });
 const shortDateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+const moveDateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 const storageKey = 'family-planner.events';
 const adventDialog = document.querySelector('#advent-dialog');
 const eventDialog = document.querySelector('#event-dialog');
@@ -44,7 +49,8 @@ function dateKey(date) {
 
 const openedAt = new Date();
 let selectedMonth = firstOfMonth(openedAt);
-if (new URLSearchParams(location.search).has('advent')) {
+let selectedDay = dateKey(openedAt);
+if (typeof adventStart !== 'undefined' && new URLSearchParams(location.search).has('advent')) {
   const [year, monthNumber] = adventStart.split('-').map(Number);
   selectedMonth = new Date(year, monthNumber - 1, 1, 12);
 }
@@ -77,6 +83,23 @@ function showsMember(member = 'family') {
   return memberFilters.some(filter => filter.value === member && filter.checked);
 }
 
+function timeForSorting(time) {
+  const namedTimes = { Утром: '09:00', 'Днём': '13:00', Вечером: '18:00' };
+  if (/^\d{2}:\d{2}$/.test(time)) return time;
+  return namedTimes[time] ?? '24:00';
+}
+
+function entriesForDay(date) {
+  const entries = events.filter(event => event.date === date && showsMember(event.member));
+  if (showsMember()) {
+    for (const [adventDate, time, title, note] of availableAdvent) {
+      if (adventDate === date) entries.push({ time, title, note, advent: true });
+    }
+  }
+  return entries.sort((a, b) => timeForSorting(a.time).localeCompare(timeForSorting(b.time)) ||
+    (a.order ?? 0) - (b.order ?? 0));
+}
+
 function openEvent(date, dateText, event) {
   editingId = event?.id;
   editingDate = date;
@@ -96,38 +119,31 @@ function openEvent(date, dateText, event) {
   eventDialog.showModal();
 }
 
-function renderEvents(day, date, dateText) {
+function renderEvents(day, date, dateText, addLabel = '+') {
   const addButton = document.createElement('button');
   addButton.type = 'button';
   addButton.className = 'add-event';
-  addButton.textContent = '+';
+  addButton.textContent = addLabel;
   addButton.setAttribute('aria-label', 'Добавить мероприятие · ' + dateText);
   addButton.addEventListener('click', () => openEvent(date, dateText));
   day.append(addButton);
 
-  for (const [adventDate, when, title, note] of adventSchedule) {
-    if (adventDate !== date || !showsMember()) continue;
-
+  for (const event of entriesForDay(date)) {
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'advent-card';
-    card.textContent = when ? when + ' · ' + title : title;
-    card.addEventListener('click', () => {
-      document.querySelector('#advent-heading').textContent = title;
-      document.querySelector('#advent-when').textContent = when ? dateText + ' · ' + when : dateText;
-      document.querySelector('#advent-note').textContent = note;
-      adventDialog.showModal();
-    });
-    day.append(card);
-  }
-
-  const dayEvents = events.filter(event => event.date === date && showsMember(event.member));
-  dayEvents.sort((a, b) => (a.time || '24:00').localeCompare(b.time || '24:00') ||
-    a.order - b.order);
-
-  for (const event of dayEvents) {
-    const card = document.createElement('button');
-    card.type = 'button';
+    if (event.advent) {
+      const { time, title, note } = event;
+      card.className = 'advent-card';
+      card.textContent = time ? time + ' · ' + title : title;
+      card.addEventListener('click', () => {
+        document.querySelector('#advent-heading').textContent = title;
+        document.querySelector('#advent-when').textContent = time ? dateText + ' · ' + time : dateText;
+        document.querySelector('#advent-note').textContent = note;
+        adventDialog.showModal();
+      });
+      day.append(card);
+      continue;
+    }
     card.className = 'event-card';
     card.dataset.eventId = event.id;
     card.textContent = event.time ? event.time + ' ' + event.title : event.title;
@@ -136,6 +152,20 @@ function renderEvents(day, date, dateText) {
     if (event.completed) card.textContent += ' · ✓ Выполнено';
     card.addEventListener('click', () => openEvent(date, dateText, event));
     day.append(card);
+  }
+}
+
+function dateFromKey(key) {
+  return new Date(key + 'T12:00:00');
+}
+
+function renderSelectedDay() {
+  const dateText = dateFormat.format(dateFromKey(selectedDay));
+  selectedDayTitle.textContent = dateText;
+  selectedDayCards.replaceChildren();
+  renderEvents(selectedDayCards, selectedDay, dateText, 'Добавить');
+  for (const button of month.querySelectorAll('.day-select')) {
+    button.setAttribute('aria-pressed', String(button.dataset.date === selectedDay));
   }
 }
 
@@ -148,6 +178,9 @@ function renderMonth(today) {
   const nextMonth = firstOfMonth(selectedMonth, 1);
   const end = new Date(nextMonth);
   end.setDate(1 + ((8 - end.getDay()) % 7));
+  if (selectedDay < dateKey(date) || selectedDay >= dateKey(end)) {
+    selectedDay = dateKey(selectedMonth);
+  }
 
   while (date < end) {
     const day = document.createElement('li');
@@ -173,11 +206,31 @@ function renderMonth(today) {
     }
 
     renderEvents(day, dateLabel.dateTime, dateText);
+    const key = dateLabel.dateTime;
+    const count = day.querySelectorAll('.event-card, .advent-card').length;
+    const selectDay = document.createElement('button');
+    selectDay.type = 'button';
+    selectDay.className = 'day-select';
+    selectDay.dataset.date = key;
+    selectDay.textContent = date.getDate();
+    selectDay.setAttribute('aria-label', dateText + ' · Количество дел: ' + count);
+    if (count) {
+      const badge = document.createElement('span');
+      badge.className = 'day-count';
+      badge.textContent = count;
+      selectDay.append(badge);
+    }
+    selectDay.addEventListener('click', () => {
+      selectedDay = key;
+      renderSelectedDay();
+    });
+    day.append(selectDay);
     days.append(day);
     date.setDate(date.getDate() + 1);
   }
 
   month.replaceChildren(days);
+  renderSelectedDay();
 }
 
 function persistEvents(change, errorMessage) {
@@ -204,7 +257,14 @@ function persistEvents(change, errorMessage) {
 
 function finishEditing(focusId, dateToFocus = editingDate) {
   eventDialog.close();
+  const isVisible = [...month.querySelectorAll('time')].some(label => label.dateTime === dateToFocus);
+  if (compactCalendar.matches && isVisible) selectedDay = dateToFocus;
   renderMonth(new Date());
+  if (compactCalendar.matches) {
+    const card = [...selectedDayCards.querySelectorAll('.event-card')].find(button => button.dataset.eventId === focusId);
+    (card ?? selectedDayCards.querySelector('.add-event'))?.focus();
+    return;
+  }
   const card = [...month.querySelectorAll('.event-card')].find(button => button.dataset.eventId === focusId);
   const date = [...month.querySelectorAll('time')].find(label => label.dateTime === dateToFocus) ??
     [...month.querySelectorAll('time')].find(label => label.dateTime === editingDate);
@@ -284,8 +344,26 @@ moveForm.addEventListener('submit', event => {
     item.id === editingId ? { ...item, date: destination } : item), moveError);
   if (saved) {
     moveDialog.close();
+    const visible = month.querySelector('time[datetime="' + destination + '"]');
     finishEditing(editingId, destination);
-    calendarStatus.textContent = 'Событие перенесено.';
+    if (visible) {
+      calendarStatus.textContent = 'Событие перенесено.';
+      return;
+    }
+
+    const movedId = editingId;
+    const date = dateFromKey(destination);
+    const show = document.createElement('button');
+    show.type = 'button';
+    show.textContent = 'Показать';
+    show.addEventListener('click', () => {
+      selectedMonth = firstOfMonth(date);
+      selectedDay = destination;
+      finishEditing(movedId, destination);
+      calendarStatus.textContent = '';
+    });
+    calendarStatus.replaceChildren('Перенесено на ' + moveDateFormat.format(date) + ' ', show);
+    show.focus();
   }
 });
 
@@ -315,6 +393,7 @@ document.querySelector('#next').addEventListener('click', () => {
 document.querySelector('#today').addEventListener('click', () => {
   const now = new Date();
   selectedMonth = firstOfMonth(now);
+  selectedDay = dateKey(now);
   renderMonth(now);
 });
 
@@ -336,11 +415,7 @@ if (document.documentElement.classList.contains('upcoming-view')) {
       const heading = document.createElement('h2');
       heading.textContent = label + ' · ' + shortDateFormat.format(date);
       upcoming.append(heading);
-      const entries = events.filter(event => event.date === key && showsMember(event.member));
-      for (const [day, time, title, note] of adventSchedule) {
-        if (day === key && showsMember()) entries.push({ time, title, note, advent: true });
-      }
-      entries.sort((a, b) => (a.time || '24:00').localeCompare(b.time || '24:00'));
+      const entries = entriesForDay(key);
       if (!entries.length) {
         const empty = document.createElement('p');
         empty.textContent = 'Пока нет планов';

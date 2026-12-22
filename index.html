@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Семейный планировщик</title>
+  <meta name="description" content="Семейный планировщик для общих дел, занятий и адвент-заданий.">
+  <meta property="og:title" content="Семейный планировщик">
+  <meta property="og:description" content="Откройте семейный календарь, чтобы посмотреть планы, добавить событие или найти адвент-задание.">
+  <meta property="og:image" content="https://lenaramurzina.github.io/family-plans-demo/planner-preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Рисунок календаря с карандашом, сердечком и цветами">
   <script>
     if (new URLSearchParams(location.search).has('upcoming')) {
       document.documentElement.classList.add('upcoming-view');
@@ -36,6 +43,10 @@
       <span>Пт</span><span>Сб</span><span>Вс</span>
     </div>
     <ol id="month" aria-labelledby="month-title"></ol>
+    <section id="selected-day" aria-labelledby="selected-day-title">
+      <h2 id="selected-day-title"></h2>
+      <div id="selected-day-cards"></div>
+    </section>
     <p id="storage-error" role="alert" hidden></p>
   </main>
   <section id="upcoming" aria-label="Ближайшие планы" hidden></section>
@@ -67,8 +78,8 @@
         <button type="button" id="cancel-event">Отмена</button>
         <button type="button" id="move-event" hidden>Перенести</button>
         <button type="button" id="complete-event" hidden>Отметить выполненным</button>
-        <button type="button" id="delete-event" hidden>Удалить</button>
       </div>
+      <button type="button" id="delete-event" hidden>Удалить</button>
     </form>
   </dialog>
   <dialog id="move-dialog" aria-labelledby="move-heading">
